@@ -1,0 +1,26 @@
+[
+    {
+        "employee_id": 101,
+        "name": "Rahul",
+        "department": "IT",
+        "salary": 50000
+    },
+    {
+        "employee_id": 102,
+        "name": "Priya",
+        "department": "HR",
+        "salary": 45000
+    },
+    {
+        "employee_id": 103,
+        "name": "Arjun",
+        "department": "Finance",
+        "salary": 60000
+    },
+    {
+        "employee_id": 104,
+        "name": "Sneha",
+        "department": "IT",
+        "salary": 55000
+    }
+]
