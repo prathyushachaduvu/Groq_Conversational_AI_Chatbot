@@ -1,0 +1,9 @@
+streamlit
+groq
+langchain-core
+langchain-groq
+python-dotenv
+chromadb
+onnxruntime
+tiktoken
+pypdf
