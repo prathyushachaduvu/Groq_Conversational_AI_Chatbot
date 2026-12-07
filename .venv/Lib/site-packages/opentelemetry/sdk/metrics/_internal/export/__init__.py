@@ -6,7 +6,7 @@ import math
 import os
 import weakref
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from enum import Enum
 from logging import getLogger
 from os import environ, linesep
@@ -58,7 +58,10 @@ from opentelemetry.sdk.metrics._internal.instrument import (
     _ObservableUpDownCounter,
     _UpDownCounter,
 )
-from opentelemetry.sdk.metrics._internal.point import MetricsData
+from opentelemetry.sdk.metrics._internal.point import (
+    MetricsData,
+    ScopeMetrics,
+)
 from opentelemetry.semconv._incubating.attributes.otel_attributes import (
     OtelComponentTypeValues,
 )
@@ -203,6 +206,32 @@ def _validate_cardinality_limit(typ: type, limit: int) -> type:
     return _CARDINALITY_INSTRUMENT_CLASSES[typ]
 
 
+class MetricProducer(ABC):
+    """Interface bridging third-party metric sources into a :class:`MetricReader`.
+
+    An implementation is registered on a ``MetricReader`` (via its
+    ``metric_producers`` argument) and its metrics are collected alongside the
+    SDK's own internal state whenever the reader collects. See the OpenTelemetry
+    metrics SDK specification on
+    `MetricProducer <https://opentelemetry.io/docs/specs/otel/metrics/sdk/#metricproducer>`__.
+    """
+
+    @abstractmethod
+    def produce(self, timeout_millis: float = 10_000) -> Iterable[ScopeMetrics]:
+        """Returns the producer's metrics as an iterable of ``ScopeMetrics``.
+
+        A producer SHOULD emit a single ``InstrumentationScope`` that identifies
+        the producer itself.
+
+        Args:
+            timeout_millis: Amount of time in milliseconds before the produce
+                operation should time out.
+
+        Returns:
+            An iterable of :class:`~opentelemetry.sdk.metrics.export.ScopeMetrics`.
+        """
+
+
 class MetricReader(ABC):
     # pylint: disable=too-many-branches,broad-exception-raised
     """
@@ -232,6 +261,9 @@ class MetricReader(ABC):
             default aggregations. The aggregation defined here will be
             overridden by an aggregation defined by a view that is not
             `DefaultAggregation`.
+        metric_producers: A sequence of `MetricProducer` instances that bridge
+            third-party metric sources. Their metrics are collected alongside
+            the SDK's own metrics whenever this reader collects.
         cardinality_limits: A dictionary mapping instrument classes to the
             maximum number of distinct attribute sets a metric stream of that
             instrument class aggregates per collection cycle. Instrument
@@ -250,8 +282,10 @@ class MetricReader(ABC):
         preferred_aggregation: dict[type, opentelemetry.sdk.metrics.view.Aggregation] | None = None,
         cardinality_limits: CardinalityLimits | None = None,
         *,
+        metric_producers: Sequence[MetricProducer] = (),
         otel_component_type: OtelComponentTypeValues | None = None,
     ) -> None:
+        self._metric_producers: tuple[MetricProducer, ...] = tuple(metric_producers)
         self._collect: (
             Callable[
                 [
@@ -440,11 +474,14 @@ class InMemoryMetricReader(MetricReader):
         preferred_temporality: dict[type, AggregationTemporality] | None = None,
         preferred_aggregation: dict[type, opentelemetry.sdk.metrics.view.Aggregation] | None = None,
         cardinality_limits: CardinalityLimits | None = None,
+        *,
+        metric_producers: Sequence[MetricProducer] = (),
     ) -> None:
         super().__init__(
             preferred_temporality=preferred_temporality,
             preferred_aggregation=preferred_aggregation,
             cardinality_limits=cardinality_limits,
+            metric_producers=metric_producers,
         )
         self._lock = RLock()
         self._metrics_data: MetricsData | None = None
@@ -488,12 +525,15 @@ class PeriodicExportingMetricReader(MetricReader):
         export_interval_millis: float | None = None,
         export_timeout_millis: float | None = None,
         cardinality_limits: CardinalityLimits | None = None,
+        *,
+        metric_producers: Sequence[MetricProducer] = (),
     ) -> None:
         # PeriodicExportingMetricReader defers to exporter for configuration
         super().__init__(
             preferred_temporality=exporter._preferred_temporality,
             preferred_aggregation=exporter._preferred_aggregation,
             cardinality_limits=cardinality_limits,
+            metric_producers=metric_producers,
             otel_component_type=OtelComponentTypeValues.PERIODIC_METRIC_READER,
         )
 
@@ -521,7 +561,16 @@ class PeriodicExportingMetricReader(MetricReader):
         self._shutdown_event = Event()
         self._shutdown_once = Once()
         self._daemon_thread = None
-        if self._export_interval_millis > 0 and self._export_interval_millis < math.inf:
+        if self._export_interval_millis <= 0:
+            raise ValueError(
+                f"interval value {self._export_interval_millis} is invalid and needs to be larger than zero."
+            )
+        if self._export_timeout_millis <= 0:
+            raise ValueError(
+                f"timeout value {self._export_timeout_millis} is invalid and needs to be larger than zero."
+            )
+
+        if self._export_interval_millis < math.inf:
             self._daemon_thread = Thread(
                 name="OtelPeriodicExportingMetricReader",
                 target=self._ticker,
@@ -536,11 +585,6 @@ class PeriodicExportingMetricReader(MetricReader):
                         at_fork()
 
                 os.register_at_fork(after_in_child=_after_in_child)
-        elif self._export_interval_millis <= 0:
-            raise ValueError(
-                f"interval value {self._export_interval_millis} is invalid \
-                and needs to be larger than zero."
-            )
 
     def _at_fork_reinit(self):
         self._daemon_thread = Thread(

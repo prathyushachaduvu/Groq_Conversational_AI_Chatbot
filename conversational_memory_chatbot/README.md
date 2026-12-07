@@ -1,138 +1,189 @@
 # Groq Conversational Memory Chatbot
-## Tool Calling + Context Window Management + RAG Chunking (No database server)
 
-This is a local, ZIP-ready learning/demo application. **It does not require MongoDB, SQLite, or any separately installed database server.**
+A local Streamlit demo that combines Groq chat, context-window management, RAG, chunking, tool calling, and persistent long-term memory.
 
-### Included features
+## Features
 
-1. **Groq LLM** – generates chatbot responses using the Groq API.
-2. **Tool calling** – the model can request the Python `get_employee(employee_id)` tool. The application executes that function, reads `employees.json`, and sends the result back to the model.
-3. **Conversation context window management** – estimates tokens with `tiktoken` and keeps the newest prior chat messages that fit the configured history budget.
-4. **RAG** – extracts text from PDF, TXT, and Markdown uploads, creates embeddings with Chroma's built-in ONNX Runtime embedding function, stores vectors locally using ChromaDB's embedded persistent mode, and retrieves relevant chunks. This avoids importing PyTorch or sentence-transformers.
-5. **Chunking strategies** – Fixed-size, Recursive, Sentence-based, and Semantic.
-6. **Streamlit UI** – chat interface, document upload, chunking controls, retrieval display, and estimated context usage.
+- **Groq LLM:** Generates answers through the Groq API.
+- **Context window management:** Estimates token counts, preserves the newest complete chat turns, and trims older turns to an application input budget.
+- **RAG:** Extracts PDF/TXT/MD text, creates local embeddings using Chroma's ONNX embedding function, stores vectors in a persistent local Chroma collection, and retrieves top-k passages.
+- **Chunking:** Fixed-size, recursive, sentence-based, and semantic grouping.
+- **Tool calling:** The model can request `get_employee(employee_id)`, which reads the local demo `employees.json`.
+- **Persistent long-term memory:** Manually saved notes are stored in `memory.json` and survive app restarts.
+- **No MongoDB or SQLite server required.** ChromaDB runs in embedded persistent mode.
 
-### Requirements
+## Requirements
 
-- Windows, macOS, or Linux
-- Python 3.10–3.12 recommended
-- A Groq API key
-- Internet access for Groq API calls and first-time download of the Chroma ONNX embedding model
+- Windows/macOS/Linux
+- Python 3.12 recommended
+- A valid Groq API key
+- Internet for Groq API calls and the first download of Chroma's default ONNX embedding model
 
-No MongoDB installation, database service, Docker, or cloud database account is needed.
+## Windows PowerShell installation
 
-## Run on Windows (PowerShell)
+Open the extracted project folder in VS Code. In the terminal, make sure the current directory contains `app.py`.
 
-1. Extract the ZIP file.
-2. Open the extracted `conversational_memory_chatbot` folder in VS Code.
-3. Open a terminal in that folder.
-4. Create and activate a virtual environment:
-
-   ```powershell
-   py -3.12 -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   ```
-
-   If PowerShell blocks activation, run this in the same terminal, then activate again:
-
-   ```powershell
-   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-   .\.venv\Scripts\Activate.ps1
-   ```
-
-5. Install dependencies:
-
-   ```powershell
-   python -m pip install --upgrade pip
-   python -m pip install -r requirements.txt
-   ```
-
-6. Copy `.env.example` to `.env` and put your own Groq API key in `.env`:
-
-   ```text
-   GROQ_API_KEY=your_real_groq_api_key
-   GROQ_MODEL=openai/gpt-oss-120b
-   ```
-
-   Keep `.env` private. Do not include it in the ZIP you send to others.
-
-7. Start the application:
-
-   ```powershell
-   python -m streamlit run app.py
-   ```
-
-8. Streamlit will show a local URL, usually `http://localhost:8501`. Open it in your browser.
-
-### macOS / Linux quick start
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-Create `.env` from `.env.example`, add the Groq API key, then run:
+If PowerShell blocks virtual-environment activation:
 
-```bash
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+Create your private `.env` file by copying the template:
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+Replace the placeholder with your own valid key:
+
+```text
+GROQ_API_KEY=your_real_groq_api_key_here
+GROQ_MODEL=openai/gpt-oss-120b
+```
+
+Do not share `.env`, commit it, or put it in a ZIP. The `.gitignore` excludes it.
+
+Test authentication:
+
+```powershell
+python check_groq.py
+```
+
+Expected successful output includes:
+
+```text
+ENV file exists: True
+API key loaded: True
+SUCCESS: Groq authentication is working.
+```
+
+Start the app:
+
+```powershell
 python -m streamlit run app.py
 ```
 
-## Test the employee tool
+Open the local URL printed by Streamlit, normally `http://localhost:8501`.
 
-The sample `employees.json` contains four demo records. Try:
+## Test plan and expected behavior
 
+### A. Long-term memory
+
+1. In the sidebar, enter: `I am learning Python and building a Groq chatbot.`
+2. Click **Save memory**.
+3. Ask: `What am I learning?`
+
+Expected: the answer should say Python and may mention the Groq chatbot project, based on the saved note.
+
+4. Stop Streamlit with Ctrl+C and start it again.
+5. Ask the same question.
+
+Expected: the answer should still use the saved memory because it is in `memory.json`.
+
+### B. RAG and document upload
+
+1. Upload `documents/sample_knowledge.txt`.
+2. Select **Recursive** chunking and click **Process documents**.
+3. Ask: `What is RAG and how does it work?`
+
+Expected: an answer describing retrieval plus generation, splitting documents into chunks, embeddings, vector storage, retrieval, and adding passages to the model context. Expand **RAG passages retrieved** to inspect the source passages.
+
+Try these questions too:
+- `What is a context window?`
+- `What does overlap do in chunking?`
+- `Explain tool calling from the sample document.`
+
+Expected: answers should be grounded in the uploaded sample document. If a fact is not in the document, the app's instruction tells the model to say it is not supported by the passages.
+
+### C. Compare chunking strategies
+
+Repeat document processing with each strategy:
+- Fixed-size
+- Recursive
+- Sentence-based
+- Semantic
+
+Ask the same RAG question after each processing run. Inspect the retrieved passages. The number and boundaries of chunks can differ; the answer may be similar if the relevant text is retrieved.
+
+Suggested starting settings: chunk size 800 characters, overlap 100 characters, top-k 4. These are demonstration defaults, not universal optimal settings.
+
+### D. Tool calling
+
+Ask:
 - `Find employee 101.`
 - `What department does employee 102 work in?`
 - `Find employee 104.`
 
-The LLM decides whether to call the tool. The Python app runs the tool locally, reads the JSON file, and returns the matching record. The employee tool is read-only.
+Expected sample data:
+- 101: Rahul, IT
+- 102: Priya, HR
+- 104: Sneha, IT
 
-To add or change demo employees, edit `employees.json`. Each record should have an integer `employee_id`, `name`, `department`, and `salary`.
+The model should request the employee tool, the Python function reads `employees.json`, and the returned result is used to compose the answer.
 
-## Test RAG and chunking
+Also test: `Find employee 999.`
 
-1. Upload a PDF, TXT, or MD file from the sidebar.
-2. Choose a chunking strategy.
-3. Adjust chunk size, overlap, and number of retrieved chunks.
-4. Click **Process documents**.
-5. Ask a question answered by the uploaded document.
-6. Expand **RAG passages retrieved** to inspect the passages used.
+Expected: no employee found with ID 999. The model should not invent a record.
 
-### Chunking strategies
+### E. Context-window management
 
-- **Fixed-size:** divides text into fixed character windows, optionally overlapping adjacent chunks.
-- **Recursive:** tries paragraph, line, sentence, and word boundaries to keep chunks more coherent.
-- **Sentence-based:** groups complete sentences up to the selected character limit.
-- **Semantic:** groups adjacent sentences using similarity between sentence embeddings. This is a simple demonstration, not a production-grade semantic chunker.
+1. Set the application input budget to 1500 tokens.
+2. Have a multi-turn conversation, for example:
+   - `Explain RAG in two sentences.`
+   - `Now explain chunking.`
+   - `What was my first question?`
+3. Open **Context-window usage (estimated)** after a response.
 
-ChromaDB stores the vector index in the local `chroma_db/` folder. It is an embedded local vector store; no separate server installation is required.
+Expected: the panel displays the application budget, estimated system/history/question token counts, estimated input total, and how many complete prior turns were retained. Under a small budget, older turns may be omitted.
 
-## Context window management
+Increase the budget and repeat. More recent conversation turns may fit. Token values are estimates, not exact provider usage.
 
-The sidebar lets you set an application input-context budget. The app estimates token counts, reserves space for the system prompt, current question, and response, then trims older conversation messages to fit the history budget.
+## What the application does internally
 
-The displayed count is an estimate. The slider is an application-level budget, not a statement of the model's maximum context length. The app's conversation history is held in Streamlit session state and resets when the session is cleared/restarted.
+1. Streamlit receives the user's question.
+2. The app searches Chroma for relevant document chunks.
+3. The app loads saved notes from `memory.json`.
+4. It builds a system prompt containing the relevant memories and retrieved document passages.
+5. It estimates token use and trims old complete conversation turns to fit the configured input budget.
+6. It sends the prompt and available tool schema to the Groq model.
+7. If the model requests `get_employee`, Python executes the function and reads `employees.json`.
+8. The tool result is returned to the model, which generates the final answer.
+9. The answer and user question are added to the current Streamlit chat history.
 
-## Important handoff notes
+## Important limitations
 
-- The recipient must supply their own Groq API key in a local `.env` file.
-- Internet access is needed for the Groq API and the first download of Chroma's ONNX embedding model.
-- Employee sample data is local demo data in `employees.json`; do not put confidential company employee data in the ZIP unless your manager has approved it.
-- `chroma_db/` is created locally when documents are processed. It is safe to regenerate by uploading and processing the documents again.
-- Do not include `.venv/`, `venv/`, `.env`, `__pycache__/`, or real company/private documents in the ZIP.
-- This is a single-user demo. JSON file storage is not designed for concurrent multi-user writes or production workloads.
+- The context budget is an application-level estimate, not the model's maximum context-window specification.
+- `cl100k_base` is used for approximate token counting; provider-side token accounting may differ.
+- Streamlit chat history is session state and is not persisted across app restarts. Long-term notes are persisted separately in `memory.json`.
+- `memory.json` is a simple local, single-user store. It is not encrypted or designed for multi-user concurrent production use.
+- Chroma stores vectors under `chroma_db/`; that folder persists between runs.
+- PDF extraction uses text extraction. Scanned/image-only PDFs need OCR and may yield no text.
+- Semantic chunking here is a simple adjacent-sentence similarity demonstration, not a production semantic segmentation system.
+- Employee records are fictional demo data. Do not use this example for confidential employee information without authentication, authorization, and appropriate data protection.
+- Groq API calls require internet and may be subject to account rate limits.
 
-## Project files
+## Project structure
 
-- `app.py` – Streamlit UI, Groq integration, tool calling, context trimming, RAG retrieval, and chunking.
-- `employees.json` – sample employee records used by the local tool.
-- `requirements.txt` – Python dependencies (no `pymongo`).
-- `.env.example` – safe API-key configuration template.
-- `.gitignore` – excludes local secrets, environments, and generated files.
-
-
-### Windows DLL troubleshooting note
-
-This version deliberately does not use `sentence-transformers` or PyTorch. RAG embeddings use Chroma's built-in ONNX Runtime embedding function instead, avoiding the `torch\lib\shm.dll` import error reported in some Windows setups. If Windows reports a separate ONNX Runtime DLL error, install the Microsoft Visual C++ 2015–2022 Redistributable (x64) from Microsoft's official download page and reinstall requirements in a fresh virtual environment.
+```text
+conversational_memory_chatbot/
+├── app.py
+├── check_groq.py
+├── memory_demo.py
+├── requirements.txt
+├── .env.example
+├── .gitignore
+├── employees.json
+├── memory.json
+└── documents/
+    └── sample_knowledge.txt
+```

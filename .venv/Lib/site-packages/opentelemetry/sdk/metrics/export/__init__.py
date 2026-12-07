@@ -12,6 +12,7 @@ from opentelemetry.sdk.metrics._internal.export import (
     InstrumentCardinalityKey,
     MetricExporter,
     MetricExportResult,
+    MetricProducer,
     MetricReader,
     PeriodicExportingMetricReader,
 )
@@ -51,6 +52,7 @@ __all__ = [
     "Metric",
     "MetricExportResult",
     "MetricExporter",
+    "MetricProducer",
     "MetricReader",
     "MetricsData",
     "NumberDataPoint",

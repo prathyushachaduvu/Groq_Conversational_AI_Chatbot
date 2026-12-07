@@ -205,10 +205,9 @@ class ItemsResource(SyncAPIResource):
 
           direction: Pagination direction. backward requires cursor
 
-          has_unresolved_keys: Only completed items that do (true) or do not (false) still have a disagreed
-              rubric key with no final answer. Items with no agreement result match neither
-              value. Returns 501 unless multi-reviewer queues are on for the workspace.
-              Requires status=archived
+          has_unresolved_keys: true: only completed items with a disagreed rubric key that has no final answer.
+              false: every other completed item. Returns 501 unless multi-reviewer queues are
+              on for the workspace. Requires status=archived
 
           item_type: Filter to RUN or THREAD
 
@@ -273,7 +272,7 @@ class ItemsResource(SyncAPIResource):
 
         The key's answer goes back to the
         reviewers' majority, or null when they disagreed. Clearing a key that has no
-        final succeeds.
+        final succeeds. Also deletes the item's {key}.final feedback.
 
         Args:
           extra_headers: Send extra headers
@@ -422,10 +421,9 @@ class ItemsResource(SyncAPIResource):
 
           end_time: Archived strictly before this time. Only used when status=archived
 
-          has_unresolved_keys: Count only completed items that do (true) or do not (false) still have a
-              disagreed rubric key with no final answer. Items with no agreement result match
-              neither value. Returns 501 unless multi-reviewer queues are on for the
-              workspace. Requires status=archived
+          has_unresolved_keys: true: count only completed items with a disagreed rubric key that has no final
+              answer. false: count every other completed item. Returns 501 unless
+              multi-reviewer queues are on for the workspace. Requires status=archived
 
           max_start_time: Trace started at or before this time
 
@@ -573,7 +571,8 @@ class ItemsResource(SyncAPIResource):
         Set the answer downstream uses for one rubric key when the item's reviewers
         disagreed. A key that already has a final can be changed even after reviewers
         come to agree. Multi-select keys take a list of category labels in values.
-        final_set_by is empty for API key callers.
+        final_set_by is empty for API key callers. The final is also saved as feedback
+        with the key {key}.final, on the item's run or its thread's latest run.
 
         Args:
           extra_headers: Send extra headers
@@ -833,10 +832,9 @@ class AsyncItemsResource(AsyncAPIResource):
 
           direction: Pagination direction. backward requires cursor
 
-          has_unresolved_keys: Only completed items that do (true) or do not (false) still have a disagreed
-              rubric key with no final answer. Items with no agreement result match neither
-              value. Returns 501 unless multi-reviewer queues are on for the workspace.
-              Requires status=archived
+          has_unresolved_keys: true: only completed items with a disagreed rubric key that has no final answer.
+              false: every other completed item. Returns 501 unless multi-reviewer queues are
+              on for the workspace. Requires status=archived
 
           item_type: Filter to RUN or THREAD
 
@@ -901,7 +899,7 @@ class AsyncItemsResource(AsyncAPIResource):
 
         The key's answer goes back to the
         reviewers' majority, or null when they disagreed. Clearing a key that has no
-        final succeeds.
+        final succeeds. Also deletes the item's {key}.final feedback.
 
         Args:
           extra_headers: Send extra headers
@@ -1050,10 +1048,9 @@ class AsyncItemsResource(AsyncAPIResource):
 
           end_time: Archived strictly before this time. Only used when status=archived
 
-          has_unresolved_keys: Count only completed items that do (true) or do not (false) still have a
-              disagreed rubric key with no final answer. Items with no agreement result match
-              neither value. Returns 501 unless multi-reviewer queues are on for the
-              workspace. Requires status=archived
+          has_unresolved_keys: true: count only completed items with a disagreed rubric key that has no final
+              answer. false: count every other completed item. Returns 501 unless
+              multi-reviewer queues are on for the workspace. Requires status=archived
 
           max_start_time: Trace started at or before this time
 
@@ -1201,7 +1198,8 @@ class AsyncItemsResource(AsyncAPIResource):
         Set the answer downstream uses for one rubric key when the item's reviewers
         disagreed. A key that already has a final can be changed even after reviewers
         come to agree. Multi-select keys take a list of category labels in values.
-        final_set_by is empty for API key callers.
+        final_set_by is empty for API key callers. The final is also saved as feedback
+        with the key {key}.final, on the item's run or its thread's latest run.
 
         Args:
           extra_headers: Send extra headers

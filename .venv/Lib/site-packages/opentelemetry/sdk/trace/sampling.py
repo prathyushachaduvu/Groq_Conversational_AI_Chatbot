@@ -126,6 +126,7 @@ from __future__ import annotations
 
 import abc
 import enum
+import math
 import os
 from collections.abc import Sequence
 from logging import getLogger
@@ -222,11 +223,9 @@ class StaticSampler(Sampler):
         links: Sequence[Link] | None = None,
         trace_state: TraceState | None = None,
     ) -> SamplingResult:
-        if self._decision is Decision.DROP:
-            attributes = None
         return SamplingResult(
             self._decision,
-            attributes,
+            None,
             _get_parent_trace_state(parent_context),
         )
 
@@ -252,7 +251,7 @@ class TraceIdRatioBased(Sampler):
     """
 
     def __init__(self, rate: float):
-        if rate < 0.0 or rate > 1.0:
+        if math.isnan(rate) or rate < 0.0 or rate > 1.0:
             raise ValueError("Probability must be in range [0.0, 1.0].")
         self._rate = rate
         self._bound = self.get_bound_for_rate(self._rate)
@@ -286,11 +285,9 @@ class TraceIdRatioBased(Sampler):
         decision = Decision.DROP
         if trace_id & self.TRACE_ID_LIMIT < self.bound:
             decision = Decision.RECORD_AND_SAMPLE
-        if decision is Decision.DROP:
-            attributes = None
         return SamplingResult(
             decision,
-            attributes,
+            None,
             _get_parent_trace_state(parent_context),
         )
 
