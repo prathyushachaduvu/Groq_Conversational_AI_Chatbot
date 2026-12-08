@@ -13,6 +13,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langchain_core.tools import tool
 from langchain_groq import ChatGroq
 from pypdf import PdfReader
+from memory_store import load_memories, save_memory
 
 # -------------------- CONFIGURATION --------------------
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -54,28 +55,13 @@ def get_chroma_collection():
 
 # -------------------- PERSISTENT LONG-TERM MEMORY --------------------
 def load_long_term_memories():
-    """Load saved memories from a local JSON file."""
-    if not MEMORY_FILE.exists():
-        return []
-    try:
-        with MEMORY_FILE.open("r", encoding="utf-8") as file:
-            data = json.load(file)
-        return data if isinstance(data, list) else []
-    except (OSError, json.JSONDecodeError):
-        return []
+    """Load memories using the shared memory_store.py implementation."""
+    return load_memories()
 
 
 def save_long_term_memory(memory_text: str):
-    """Append one memory and persist it between app restarts."""
-    memory_text = memory_text.strip()
-    if not memory_text:
-        return False
-    memories = load_long_term_memories()
-    if memory_text not in memories:
-        memories.append(memory_text)
-        with MEMORY_FILE.open("w", encoding="utf-8") as file:
-            json.dump(memories, file, ensure_ascii=False, indent=2)
-    return True
+    """Save a memory using the shared memory_store.py implementation."""
+    return save_memory(memory_text)
 
 
 def cosine_similarity(vector_a, vector_b):
@@ -228,7 +214,7 @@ def extract_text(uploaded_file):
                         f"{uploaded_file.name}: {error}"
                     ) from error
 
-            text = "\\n".join(pages)
+            text = "\n".join(pages)
 
         except Exception as error:
             raise ValueError(
@@ -266,17 +252,25 @@ def add_document_to_rag(uploaded_file, strategy, chunk_size, overlap):
     # Initializing Chroma may initialize/download its local ONNX embedding model.
     collection = get_chroma_collection()
 
-    # Hash the file bytes so different documents with the same filename do not
-    # overwrite each other's chunks. Re-uploading the same file updates its IDs.
+    # Use the filename as a stable document identity. This lets us remove
+    # every old chunk for this document even when its contents have changed.
+    # If two different documents have the same filename, the later upload
+    # replaces the earlier one in this single-user app.
     file_hash = hashlib.sha256(uploaded_file.getvalue()).hexdigest()[:16]
     safe_name = Path(uploaded_file.name).name
+    document_id = hashlib.sha256(safe_name.casefold().encode("utf-8")).hexdigest()[:16]
+
+    # Step 9: remove stale chunks from an earlier version before re-indexing.
+    collection.delete(where={"source": safe_name})
+
     ids = [
-        f"{file_hash}-{index}"
+        f"{document_id}-{index}"
         for index in range(len(chunks))
     ]
     metadatas = [
         {
             "source": safe_name,
+            "document_id": document_id,
             "file_hash": file_hash,
             "chunk_number": index
         }
