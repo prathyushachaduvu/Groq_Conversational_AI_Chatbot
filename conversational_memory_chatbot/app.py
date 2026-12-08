@@ -93,9 +93,17 @@ def get_employee(employee_id: int) -> str:
 
 # -------------------- CHUNKING STRATEGIES --------------------
 def fixed_size_chunks(text: str, chunk_size: int, overlap: int):
+    """Split text into fixed-size chunks with safe, bounded overlap."""
+    if chunk_size <= 0:
+        raise ValueError("Chunk size must be greater than zero.")
+    if overlap < 0:
+        raise ValueError("Chunk overlap cannot be negative.")
+
+    # Keep each step positive, even if a caller supplies excessive overlap.
+    overlap = min(overlap, chunk_size // 2)
     chunks = []
     start = 0
-    step = max(1, chunk_size - overlap)
+    step = chunk_size - overlap
     while start < len(text):
         piece = text[start:start + chunk_size].strip()
         if piece:
@@ -168,6 +176,15 @@ def semantic_chunks(text: str, chunk_size: int):
     return chunks
 
 def split_into_chunks(text: str, strategy: str, chunk_size: int, overlap: int):
+    """Validate chunk settings, then apply the selected chunking strategy."""
+    if chunk_size <= 0:
+        raise ValueError("Chunk size must be greater than zero.")
+    if overlap < 0:
+        raise ValueError("Chunk overlap cannot be negative.")
+
+    # Prevent excessive overlap from creating tiny steps or oversized tails.
+    overlap = min(overlap, chunk_size // 2)
+
     if strategy == "Fixed-size":
         return fixed_size_chunks(text, chunk_size, overlap)
     if strategy == "Sentence-based":
